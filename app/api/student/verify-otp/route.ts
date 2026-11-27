@@ -1,9 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
+import { COLUMNAS_CREDENCIALES, estudiantePorDocumento, insertarLog, marcarIngreso, otpVigente, registrarIntentoOtp } from '@/lib/repo';
 import { createStudentSession } from '@/lib/student-session';
 import { getClientIp, getUbicacion, getUserAgent, hashOtp, normalizeDocumento } from '@/lib/utils';
-import { COLUMNAS_CREDENCIALES } from '@/lib/student-data';
 
 const MAX_INTENTOS = 5;
 
@@ -16,18 +15,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Ingresa el código de 6 dígitos.' }, { status: 400 });
     }
 
-    const db = supabaseAdmin();
-    const { data: otp, error: otpError } = await db
-      .from('otp_verifications')
-      .select('id, codigo_hash, intentos')
-      .eq('documento_identidad', documento)
-      .eq('usado', false)
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (otpError) throw otpError;
+    const otp = await otpVigente(documento);
     if (!otp) {
       return NextResponse.json({ error: 'Código inválido o expirado. Solicita uno nuevo.' }, { status: 401 });
     }
@@ -38,10 +26,7 @@ export async function POST(req: Request) {
 
     if (!coincide) {
       const intentos = otp.intentos + 1;
-      await db
-        .from('otp_verifications')
-        .update({ intentos, usado: intentos >= MAX_INTENTOS })
-        .eq('id', otp.id);
+      await registrarIntentoOtp(otp.id, intentos, intentos >= MAX_INTENTOS);
       const restantes = MAX_INTENTOS - intentos;
       return NextResponse.json(
         {
@@ -54,37 +39,28 @@ export async function POST(req: Request) {
       );
     }
 
-    await db.from('otp_verifications').update({ usado: true }).eq('id', otp.id);
+    await registrarIntentoOtp(otp.id, otp.intentos, true);
 
-    const { data: student, error: studentError } = await db
-      .from('students_credentials')
-      .select(`id, fecha_primer_ingreso, ${COLUMNAS_CREDENCIALES}`)
-      .eq('documento_identidad', documento)
-      .single();
-    if (studentError || !student) throw studentError ?? new Error('Estudiante no encontrado');
+    const student = await estudiantePorDocumento<{ id: string } & Record<string, string>>(
+      documento,
+      `id, ${COLUMNAS_CREDENCIALES}`,
+    );
+    if (!student) throw new Error('Estudiante no encontrado');
 
-    const now = new Date().toISOString();
-    await db
-      .from('students_credentials')
-      .update({
-        ha_ingresado: true,
-        fecha_primer_ingreso: student.fecha_primer_ingreso || now,
-        fecha_ultimo_ingreso: now,
-      })
-      .eq('id', student.id);
-
-    await db.from('access_logs').insert({
-      student_id: student.id,
+    const { id, ...credenciales } = student;
+    await marcarIngreso(id);
+    const ubicacion = getUbicacion(req);
+    await insertarLog({
+      studentId: id,
       accion: 'consulta_credenciales',
-      ip_address: getClientIp(req),
-      ...getUbicacion(req),
-      user_agent: getUserAgent(req),
+      ip: getClientIp(req),
+      ciudad: ubicacion.ciudad,
+      region: ubicacion.region,
+      pais: ubicacion.pais,
+      userAgent: getUserAgent(req),
     });
 
-    await createStudentSession(student.id);
-
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { id, fecha_primer_ingreso, ...credenciales } = student;
+    await createStudentSession(id);
     return NextResponse.json({ student: credenciales });
   } catch (error) {
     console.error('[verify-otp]', error);

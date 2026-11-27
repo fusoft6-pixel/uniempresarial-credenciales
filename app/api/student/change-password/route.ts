@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
 import { getStudentFromSession } from '@/lib/student-data';
 import { graphConfigurado, resetUserPassword } from '@/lib/microsoft-graph';
+import { contarCambiosPassword, guardarPasswordNueva, insertarLog } from '@/lib/repo';
 import { generatePassword, getClientIp, getUbicacion, getUserAgent } from '@/lib/utils';
 
 const MAX_CAMBIOS_DIA = 3;
@@ -30,14 +30,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = supabaseAdmin();
-    const { count } = await db
-      .from('access_logs')
-      .select('id', { count: 'exact', head: true })
-      .eq('student_id', student.id)
-      .eq('accion', 'cambio_password')
-      .gte('created_at', new Date(Date.now() - 24 * 3600_000).toISOString());
-    if ((count ?? 0) >= MAX_CAMBIOS_DIA) {
+    const cambios = await contarCambiosPassword(student.id, new Date(Date.now() - 24 * 3600_000));
+    if (cambios >= MAX_CAMBIOS_DIA) {
       return NextResponse.json(
         { error: 'Alcanzaste el límite de restablecimientos por hoy. Comunícate con la Mesa de Servicios.' },
         { status: 429 },
@@ -45,20 +39,18 @@ export async function POST(req: Request) {
     }
 
     const nuevaPassword = generatePassword(12);
-    // El estudiante deberá definir su propia contraseña al iniciar sesión en Office.
     await resetUserPassword(student.correo_institucional, nuevaPassword, true);
+    await guardarPasswordNueva(student.id, nuevaPassword);
 
-    await db
-      .from('students_credentials')
-      .update({ password_inicial: nuevaPassword, ha_cambiado_password: true })
-      .eq('id', student.id);
-
-    await db.from('access_logs').insert({
-      student_id: student.id,
+    const ubicacion = getUbicacion(req);
+    await insertarLog({
+      studentId: student.id,
       accion: 'cambio_password',
-      ip_address: getClientIp(req),
-      ...getUbicacion(req),
-      user_agent: getUserAgent(req),
+      ip: getClientIp(req),
+      ciudad: ubicacion.ciudad,
+      region: ubicacion.region,
+      pais: ubicacion.pais,
+      userAgent: getUserAgent(req),
       detalle: 'Contraseña temporal restablecida vía Microsoft Graph',
     });
 
@@ -67,9 +59,7 @@ export async function POST(req: Request) {
     console.error('[change-password]', error);
     return NextResponse.json(
       {
-        error:
-          'No fue posible restablecer la contraseña automáticamente. Solicítalo en la Mesa de Servicios GLPI.',
-
+        error: 'No fue posible restablecer la contraseña automáticamente. Solicítalo en la Mesa de Servicios GLPI.',
       },
       { status: 502 },
     );

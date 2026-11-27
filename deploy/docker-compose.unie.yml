@@ -1,0 +1,13 @@
+# Overlay del servidor de la universidad.
+# Quita el puerto de MySQL (en el PC queda en 127.0.0.1:3307 para desarrollar)
+# y deja el frontend solo en 127.0.0.1:8091. Traefik publica el nombre DNS.
+#
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.unie.yml up -d --build
+
+services:
+  db:
+    ports: !override []
+
+  frontend:
+    ports: !override
+      - "127.0.0.1:8091:80"

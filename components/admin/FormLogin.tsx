@@ -1,43 +1,60 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { supabaseBrowser } from '@/lib/supabase-browser';
-import { Alerta, Boton, Campo } from '../ui';
+import { Alerta, Spinner } from '../ui';
 
 export function FormLogin() {
   const router = useRouter();
   const params = useSearchParams();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
+  const [entrando, setEntrando] = useState(false);
+  const iniciado = useRef(false);
 
-  const entrar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCargando(true);
-    setError('');
-    const { error } = await supabaseBrowser().auth.signInWithPassword({ email: email.trim(), password });
-    if (error) {
-      setError('Correo o contraseña incorrectos.');
-      setCargando(false);
+  useEffect(() => {
+    const code = params.get('code');
+    const state = params.get('state');
+    const aviso = params.get('error_description') || params.get('error');
+    if (aviso && !code) {
+      setError(aviso.replace(/\+/g, ' '));
       return;
     }
-    const next = params.get('next');
-    router.replace(next && next.startsWith('/admin') ? next : '/admin');
-    router.refresh();
-  };
+    if (!code || !state || iniciado.current) return;
+    iniciado.current = true;
+    setEntrando(true);
+    fetch('/api/admin/microsoft/completar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, state }),
+    })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) throw new Error(data.error || 'No se pudo entrar con Microsoft.');
+        router.replace('/admin');
+        router.refresh();
+      })
+      .catch((e: Error) => {
+        setError(e.message || 'No se pudo entrar con Microsoft.');
+        setEntrando(false);
+        router.replace('/admin/login');
+      });
+  }, [params, router]);
 
   return (
-    <form onSubmit={entrar} className="mt-6 space-y-4">
-      {params.has('sin_rol') && (
-        <Alerta tipo="aviso">Tu usuario no tiene un rol asignado en el panel. Pide a TI que te registre en staff_users.</Alerta>
-      )}
-      <Campo etiqueta="Correo institucional" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <Campo etiqueta="Contraseña" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+    <div className="mt-6 space-y-4">
       {error && <Alerta>{error}</Alerta>}
-      <Boton type="submit" cargando={cargando} className="w-full">
-        Ingresar
-      </Boton>
-    </form>
+      {entrando ? (
+        <p className="flex items-center justify-center gap-2 text-sm text-gris">
+          <Spinner /> Entrando con Microsoft…
+        </p>
+      ) : (
+        <a
+          href="/api/admin/microsoft"
+          className="font-poppins inline-flex w-full items-center justify-center rounded-pill bg-azul px-6 py-3 text-sm font-medium text-white hover:bg-azul-hondo"
+        >
+          Entrar con Microsoft
+        </a>
+      )}
+      <p className="text-xs text-gris">Usa tu cuenta institucional de Uniempresarial.</p>
+    </div>
   );
 }

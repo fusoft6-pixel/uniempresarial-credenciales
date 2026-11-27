@@ -8,15 +8,13 @@
     "start": "next start",
     "lint": "eslint",
     "excel:prueba": "node scripts/generar-excel-prueba.mjs",
-    "cargar": "tsx --conditions=react-server --env-file=.env.local scripts/cargar-excel.ts",
-    "rol": "tsx --conditions=react-server --env-file=.env.local scripts/asignar-rol.ts"
+    "cargar": "tsx --conditions=react-server --env-file=.env.local scripts/cargar-excel.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.118.0",
     "jose": "^6.2.14",
     "lucide-react": "^1.74.0",
+    "mysql2": "^3.24.6",
     "next": "^16.4.6",
     "nodemailer": "^10.3.1",
     "qrcode": "^1.5.4",

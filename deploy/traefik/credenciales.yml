@@ -1,0 +1,26 @@
+# Copiar a /opt/proyectos/Talento-Humano/deploy/traefik/dynamic/credenciales.yml
+# DESPUÉS de limitar Talento Humano a Host(`encuesta360.uniempresarial.edu.co`).
+# El middleware redirigir-https ya está declarado en talento.yml: no lo repitas aquí.
+# Traefik recarga este archivo solo.
+
+http:
+  routers:
+    credenciales-http:
+      rule: "Host(`credenciales.uniempresarial.edu.co`)"
+      entryPoints: [web]
+      middlewares: [redirigir-https]
+      service: credenciales
+    credenciales-https:
+      rule: "Host(`credenciales.uniempresarial.edu.co`)"
+      entryPoints: [websecure]
+      service: credenciales
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: credenciales.uniempresarial.edu.co
+  services:
+    credenciales:
+      loadBalancer:
+        passHostHeader: true
+        servers:
+          - url: "http://127.0.0.1:8091"

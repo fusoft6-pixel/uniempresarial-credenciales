@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { requireStaff } from '@/lib/auth';
-import { consultaTrazabilidad } from '@/lib/filtros-bienestar';
+import { listarTrazabilidad } from '@/lib/repo';
 import { errorMessage } from '@/lib/utils';
 import type { StudentTrazabilidad } from '@/lib/types';
 
@@ -29,12 +29,14 @@ export async function GET(req: Request) {
     const params = new URL(req.url).searchParams;
     const filas: StudentTrazabilidad[] = [];
     for (let desde = 0; ; desde += 1000) {
-      const { data, error } = await consultaTrazabilidad(params)
-        .order('nombre_completo')
-        .range(desde, desde + 999);
-      if (error) throw error;
-      filas.push(...(data as unknown as StudentTrazabilidad[]));
-      if (data.length < 1000) break;
+      const { rows } = await listarTrazabilidad(params, {
+        orden: 'nombre_completo',
+        dir: 'asc',
+        limit: 1000,
+        offset: desde,
+      });
+      filas.push(...rows);
+      if (rows.length < 1000) break;
     }
 
     const encabezados = [

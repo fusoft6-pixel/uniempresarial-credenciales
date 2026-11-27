@@ -2,12 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Todas las vistas dependen de sesión/cookies: se renderizan por solicitud.
+  // El PDF lee el logo desde public/ en el disco del contenedor.
   serverExternalPackages: ["@react-pdf/renderer"],
-  // El PDF lee el logo desde disco: hay que incluirlo en la función serverless de Vercel.
-  outputFileTracingIncludes: {
-    "/api/student/manual-pdf": ["./public/logo-uniempresarial.png"],
-    "/api/bienestar/students/[id]/historial-pdf": ["./public/logo-uniempresarial.png"],
-  },
   turbopack: {
     rules: {
       "*.css": {

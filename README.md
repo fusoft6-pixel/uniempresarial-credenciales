@@ -8,11 +8,13 @@ Excel → combinación de correspondencia → ZIP → reenvío uno a uno.
 |---|---|---|
 | Portal del estudiante (cédula → OTP → manual interactivo + PDF) | `/` | Estudiantes |
 | Panel de Tecnología (carga masiva Excel, alta/edición individual, lotes) | `/admin/ti` | TI (Diego Andrés) |
-| Panel de Trazabilidad (KPIs, filtros, envíos, recordatorios, historial, CSV) | `/admin/bienestar` | Bienestar (Diana, Lady Tatiana) |
-| Recordatorios automáticos cada día (48 h sin ingresar) | `/api/cron/reminders` | Vercel Cron |
+| Panel de Trazabilidad (KPIs, filtros, envíos, recordatorios, historial, Excel) | `/admin/bienestar` | Bienestar (Diana, Lady Tatiana) |
+| Recordatorios automáticos cada día (48 h sin ingresar) | `/api/cron/reminders` | Contenedor `cron` (8:00, hora Colombia) |
 
-Stack: Next.js 16 (App Router, `proxy.ts`), TypeScript, Tailwind CSS 4, Supabase (Postgres + Auth),
+Stack: Next.js 16 (App Router, `proxy.ts`), TypeScript, Tailwind CSS 4, MySQL 8.4,
 Microsoft Graph, `@react-pdf/renderer`, `qrcode.react`, SheetJS.
+La base, las sesiones y los recordatorios viven en el servidor de la universidad. El correo y el
+cambio de clave siguen saliendo por Microsoft 365, porque ahí están las cuentas institucionales.
 
 ## Árbol del proyecto
 
@@ -21,69 +23,49 @@ Microsoft Graph, `@react-pdf/renderer`, `qrcode.react`, SheetJS.
 │   ├── page.tsx                         Portal público del estudiante
 │   ├── admin/
 │   │   ├── page.tsx                     Redirige según rol
-│   │   ├── login/page.tsx               Ingreso del personal (Supabase Auth)
+│   │   ├── login/page.tsx               Ingreso del personal con Microsoft Entra
 │   │   ├── ti/page.tsx                  Panel TI
 │   │   └── bienestar/page.tsx           Panel Bienestar
 │   └── api/
-│       ├── student/
-│       │   ├── request-otp/route.ts     Envía código OTP (límites por IP y documento)
-│       │   ├── verify-otp/route.ts      Valida OTP, marca ingreso, abre sesión (cookie firmada)
-│       │   ├── session/route.ts         GET restaurar sesión / DELETE salir
-│       │   ├── manual-pdf/route.tsx     Manual personalizado en PDF con QR
-│       │   └── change-password/route.ts Restablece clave en Microsoft 365 vía Graph
-│       ├── ti/
-│       │   ├── upload-excel/route.ts    Previsualizar / confirmar carga masiva
-│       │   ├── students/route.ts        Buscar / crear / editar individual
-│       │   └── batches/route.ts         Lotes recientes
-│       ├── bienestar/
-│       │   ├── students/route.ts        Tabla paginada + KPIs
-│       │   ├── students/[id]/logs/      Historial de accesos
-│       │   ├── send-welcome/route.ts    Bienvenida masiva por tandas
-│       │   ├── reminder/route.ts        Reenvío individual
-│       │   └── export/route.ts          CSV filtrado (sin contraseñas)
+│       ├── student/                     OTP, sesión, PDF y cambio de contraseña
+│       ├── ti/                          Excel, alta individual, lotes
+│       ├── bienestar/                   Trazabilidad, envíos, historial, Excel
+│       ├── admin/                       Login y salida del personal
+│       ├── health/route.ts              Healthcheck de Docker
 │       └── cron/reminders/route.ts      Recordatorios automáticos
 ├── components/                          UI (estudiante/, admin/ti, admin/bienestar, ui.tsx)
-├── lib/
-│   ├── supabase*.ts                     Clientes (service role, SSR, navegador)
-│   ├── auth.ts                          Sesión y roles del personal
-│   ├── student-session.ts               JWT httpOnly del estudiante (20 min)
-│   ├── mailer.ts                        Envío (Graph / SMTP / consola) + plantillas
-│   ├── microsoft-graph.ts               Token app-only, reset de contraseña, sendMail
-│   ├── excel.ts                         Lectura y validación del Excel
-│   ├── notificaciones.ts                Envío + trazabilidad
-│   ├── pdf/ManualPdf.tsx                Documento PDF
-│   └── institucional.ts                 Enlaces y datos oficiales
-├── supabase/schema.sql                  Tablas, triggers, RLS, función de KPIs
-├── proxy.ts                             Protege /admin
-└── vercel.json                          Cron diario
+├── lib/                                 MySQL, sesiones, correo, Excel, PDF
+├── db/schema.sql                        Tablas MySQL (se aplican al crear el volumen)
+├── frontend/nginx.conf                  Único puerto publicado: proxy hacia Next.js
+├── deploy/                              Overlay del servidor, cron y regla de Traefik
+├── docker-compose.yml
+└── proxy.ts                             Protege /admin
 ```
 
 ## Puesta en marcha
 
-1. **Supabase**: crea el proyecto y ejecuta `supabase/schema.sql` en el SQL Editor.
-2. **Personal**: en *Authentication → Users* crea los usuarios (correo + contraseña) y regístralos:
-   ```sql
-   insert into public.staff_users (user_id, nombre, rol) values
-     ('<uuid>', 'Diego Andrés', 'ti'),
-     ('<uuid>', 'Diana', 'bienestar'),
-     ('<uuid>', 'Lady Tatiana', 'bienestar');
-   ```
-   Roles: `ti`, `bienestar`, `admin` (ve todo). Desactiva el registro público en *Authentication → Providers → Email*.
-3. **Entra ID (Azure)**: App Registration con secreto y permisos de aplicación (con consentimiento de
-   administrador) `Mail.Send`, `User.ReadWrite.All`, `User-PasswordProfile.ReadWrite.All`. Asigna a la
-   entidad de servicio el rol **Administrador de autenticación** (o de usuarios) para poder restablecer
-   contraseñas. Recomendado: limitar `Mail.Send` al buzón de Bienestar con una *Application Access Policy*.
-4. **Variables**: copia `.env.example` a `.env.local` y complétalas.
-5. `npm install` y `npm run dev` → http://localhost:3000
+1. **Base**: `docker compose up -d db` (MySQL en `127.0.0.1:3307`; el esquema se crea solo la primera vez).
+2. **Variables**: copia `.env.example` a `.env.local` y cambia las claves y los dos secretos de sesión.
+3. **Entra ID (Azure)**, la misma app para el login del personal y para el correo:
+   - Plataforma **Web**. URI de redirección: `http://localhost:3000/admin/login` y
+     `https://credenciales.uniempresarial.edu.co/admin/login`. Entra no acepta `http://` del dominio.
+   - Permisos delegados: `openid`, `profile`, `email`, `User.Read` (inicio de sesión).
+   - Permisos de aplicación, con consentimiento de administrador: `Mail.Send`, `User.ReadWrite.All`,
+     `User-PasswordProfile.ReadWrite.All`. Asigna a la entidad de servicio el rol
+     **Administrador de autenticación** (o de usuarios) para restablecer contraseñas.
+     Recomendado: limitar `Mail.Send` al buzón de Bienestar con una *Application Access Policy*.
+4. `npm install` y `npm run dev` → http://localhost:3000
+
+Entran con Microsoft `dcanass@uniempresarial.edu.co` (Tecnología: carga las credenciales) y `lpenuela@uniempresarial.edu.co` (Bienestar: las envía). Otra cuenta no abre sesión.
 
 En desarrollo, `MAIL_DRIVER=console` imprime los correos y OTP en la terminal, y `/?demo=1` muestra el
 manual con datos ficticios sin base de datos.
 
-## Despliegue (Vercel)
+## Despliegue (servidor Unie)
 
-Configura las mismas variables, incluido `CRON_SECRET`. `vercel.json` ejecuta los recordatorios todos
-los días a las 8:00 a. m. (hora Colombia). Con otro proveedor, programa un `GET` a
-`/api/cron/reminders` con el encabezado `Authorization: Bearer <CRON_SECRET>`.
+`deploy/servidor.md`. Resumen: Compose con el overlay, nginx en `127.0.0.1:8091`, MySQL sin puerto,
+y la regla de Traefik para `credenciales.uniempresarial.edu.co`. El cron ya va en el compose.
+No hace falta Vercel ni Supabase.
 
 ## Formato del Excel
 
@@ -99,11 +81,12 @@ Se usa la plantilla oficial **PLANTILLA PLATAFORMA.xlsx** (se descarga desde el 
 
 ## Seguridad
 
-- RLS activo sin políticas públicas: todo pasa por rutas del servidor con la service role key.
+- MySQL no tiene puerto en el servidor. Solo Next.js, dentro de Docker, se conecta. El navegador habla con nginx.
+- Solo entran las cuentas autorizadas, después de identificarse en Microsoft. La sesión es una cookie httpOnly (12 h).
 - OTP de 6 dígitos con `crypto.randomInt`, guardado como hash SHA‑256, 10 min de vigencia, 5 intentos,
   3 solicitudes por documento y 10 por IP cada 15 min; los códigos previos se invalidan.
 - Tras el OTP, cookie httpOnly firmada (HS256, 20 min) para PDF y cambio de contraseña.
-- Bienestar nunca recibe contraseñas; el CSV neutraliza inyección de fórmulas.
+- Bienestar no recibe contraseñas. El Excel de trazabilidad tampoco las incluye.
 - **Pendiente institucional**: `password_inicial` se guarda en texto plano (requisito del flujo actual).
   Se recomienda forzar el cambio en el primer ingreso (ya ocurre en Office) y depurar la columna al
   terminar el periodo de admisiones.

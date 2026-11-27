@@ -7,7 +7,7 @@ import { ManualPdf } from '@/lib/pdf/ManualPdf';
 import { QRS } from '@/lib/institucional';
 import { getStudentFromSession } from '@/lib/student-data';
 import { STUDENT_DEMO } from '@/lib/demo';
-import { supabaseAdmin } from '@/lib/supabase';
+import { insertarLog } from '@/lib/repo';
 import { getClientIp, getUbicacion, getUserAgent } from '@/lib/utils';
 import type { StudentCredenciales } from '@/lib/types';
 
@@ -43,12 +43,15 @@ export async function GET(req: Request) {
   const pdf = await renderToBuffer(<ManualPdf student={student} qrs={qrs} logo={logo} />);
 
   if (studentId) {
-    await supabaseAdmin().from('access_logs').insert({
-      student_id: studentId,
+    const ubicacion = getUbicacion(req);
+    await insertarLog({
+      studentId,
       accion: imprimir ? 'impresion_pdf' : 'descarga_pdf',
-      ip_address: getClientIp(req),
-      ...getUbicacion(req),
-      user_agent: getUserAgent(req),
+      ip: getClientIp(req),
+      ciudad: ubicacion.ciudad,
+      region: ubicacion.region,
+      pais: ubicacion.pais,
+      userAgent: getUserAgent(req),
     });
   }
 

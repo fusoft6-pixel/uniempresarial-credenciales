@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
 import { requireStaff } from '@/lib/auth';
-import { COLUMNAS_DESTINATARIO, enviarCorreoEstudiante } from '@/lib/notificaciones';
+import { enviarCorreoEstudiante } from '@/lib/notificaciones';
+import { destinatarioPorId } from '@/lib/repo';
 import { errorMessage } from '@/lib/utils';
-
 
 /** Reenvío manual a un estudiante: bienvenida si nunca se envió, recordatorio si ya. */
 export async function POST(req: Request) {
@@ -14,12 +13,7 @@ export async function POST(req: Request) {
     const { id } = (await req.json()) as { id?: string };
     if (!id) return NextResponse.json({ error: 'id requerido' }, { status: 400 });
 
-    const { data: student, error } = await supabaseAdmin()
-      .from('students_credentials')
-      .select(COLUMNAS_DESTINATARIO)
-      .eq('id', id)
-      .maybeSingle();
-    if (error) throw error;
+    const student = await destinatarioPorId(id);
     if (!student) return NextResponse.json({ error: 'Estudiante no encontrado' }, { status: 404 });
 
     const tipo = student.fecha_envio_correo ? 'recordatorio' : 'bienvenida';

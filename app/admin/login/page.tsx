@@ -12,7 +12,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm rounded-xl border border-linea bg-superficie p-8">
           <p className="rotulo text-[11px] text-ue">Acceso restringido</p>
           <h1 className="titulo text-azul-hondo mt-3 text-2xl">Ingreso del personal</h1>
-          <p className="mt-2 text-sm text-gris">Tecnología (TI) y Bienestar Universitario.</p>
+          <p className="mt-2 text-sm text-gris">Entra con tu cuenta Microsoft de Uniempresarial.</p>
           <Suspense>
             <FormLogin />
           </Suspense>

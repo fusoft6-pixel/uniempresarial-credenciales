@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
 import { requireStaff } from '@/lib/auth';
 import { parseExcel, type StudentInput } from '@/lib/excel';
+import { crearLote, documentosExistentes, duenosPorCorreo, upsertEstudiantes } from '@/lib/repo';
 import { errorMessage } from '@/lib/utils';
 
 const MAX_BYTES = 10 * 1024 * 1024;
-const CHUNK = 500;
 
 /**
  * Carga masiva desde Excel.
@@ -30,30 +29,10 @@ export async function POST(req: Request) {
     if (file.size > MAX_BYTES) return NextResponse.json({ error: 'El archivo supera 10 MB' }, { status: 400 });
 
     const resultado = parseExcel(await file.arrayBuffer());
-    const db = supabaseAdmin();
-
-    // Cruce con la base: quién ya existe y conflictos de correo institucional
     const documentos = resultado.validas.map((v) => v.documento_identidad);
     const correos = resultado.validas.map((v) => v.correo_institucional);
-    const existentes = new Set<string>();
-    const duenoCorreo = new Map<string, string>();
-
-    for (let i = 0; i < documentos.length; i += CHUNK) {
-      const { data, error } = await db
-        .from('students_credentials')
-        .select('documento_identidad')
-        .in('documento_identidad', documentos.slice(i, i + CHUNK));
-      if (error) throw error;
-      data.forEach((d) => existentes.add(d.documento_identidad));
-    }
-    for (let i = 0; i < correos.length; i += CHUNK) {
-      const { data, error } = await db
-        .from('students_credentials')
-        .select('documento_identidad, correo_institucional')
-        .in('correo_institucional', correos.slice(i, i + CHUNK));
-      if (error) throw error;
-      data.forEach((d) => duenoCorreo.set(d.correo_institucional, d.documento_identidad));
-    }
+    const existentes = await documentosExistentes(documentos);
+    const duenoCorreo = await duenosPorCorreo(correos);
 
     const conflictos = new Set<string>();
     for (const fila of resultado.filas) {
@@ -89,31 +68,16 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'No hay filas válidas para cargar.', ...resumen }, { status: 400 });
     }
 
-    const { data: lote, error: loteError } = await db
-      .from('upload_batches')
-      .insert({
-        nombre_archivo: file.name,
-        total_filas: resultado.filas.length,
-        insertados: resumen.nuevos,
-        actualizados: resumen.actualizar,
-        cargado_por: auth.nombre || auth.email,
-      })
-      .select('id')
-      .single();
-    if (loteError) throw loteError;
+    const loteId = await crearLote({
+      nombreArchivo: file.name,
+      totalFilas: resultado.filas.length,
+      insertados: resumen.nuevos,
+      actualizados: resumen.actualizar,
+      cargadoPor: auth.nombre || auth.email,
+    });
 
-    let procesados = 0;
-    for (let i = 0; i < aCargar.length; i += CHUNK) {
-      const payload = aCargar.slice(i, i + CHUNK).map((v) => ({ ...v, lote_id: lote.id }));
-      const { data, error } = await db
-        .from('students_credentials')
-        .upsert(payload, { onConflict: 'documento_identidad' })
-        .select('id');
-      if (error) throw error;
-      procesados += data.length;
-    }
-
-    return NextResponse.json({ ...resumen, loteId: lote.id, procesados });
+    const procesados = await upsertEstudiantes(aCargar.map((v) => ({ ...v, lote_id: loteId })));
+    return NextResponse.json({ ...resumen, loteId, procesados });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }

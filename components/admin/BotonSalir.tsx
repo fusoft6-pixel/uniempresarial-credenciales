@@ -1,6 +1,5 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { supabaseBrowser } from '@/lib/supabase-browser';
 
 export function BotonSalir() {
   const router = useRouter();
@@ -8,7 +7,7 @@ export function BotonSalir() {
     <button
       type="button"
       onClick={async () => {
-        await supabaseBrowser().auth.signOut();
+        await fetch('/api/admin/logout', { method: 'POST' });
         router.replace('/admin/login');
         router.refresh();
       }}

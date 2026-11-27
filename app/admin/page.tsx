@@ -4,6 +4,6 @@ import { getStaff } from '@/lib/auth';
 /** Redirige al panel según el rol del usuario. */
 export default async function AdminIndex() {
   const staff = await getStaff();
-  if (!staff) redirect('/admin/login?sin_rol=1');
+  if (!staff) redirect('/admin/login');
   redirect(staff.rol === 'ti' ? '/admin/ti' : '/admin/bienestar');
 }

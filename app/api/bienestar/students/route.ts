@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
 import { requireStaff } from '@/lib/auth';
-import { consultaTrazabilidad } from '@/lib/filtros-bienestar';
+import { listarTrazabilidad, resumenBienestar } from '@/lib/repo';
 import { errorMessage } from '@/lib/utils';
 
 const ORDENES = ['nombre_completo', 'documento_identidad', 'fecha_primer_ingreso', 'fecha_ultimo_ingreso', 'created_at'];
@@ -19,20 +18,22 @@ export async function GET(req: Request) {
     const asc = params.get('dir') === 'asc';
 
     const [lista, resumen] = await Promise.all([
-      consultaTrazabilidad(params, { count: true })
-        .order(orden, { ascending: asc, nullsFirst: false })
-        .range((page - 1) * pageSize, page * pageSize - 1),
-      supabaseAdmin().rpc('bienestar_resumen'),
+      listarTrazabilidad(params, {
+        orden,
+        dir: asc ? 'asc' : 'desc',
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+        count: true,
+      }),
+      resumenBienestar(),
     ]);
-    if (lista.error) throw lista.error;
-    if (resumen.error) throw resumen.error;
 
     return NextResponse.json({
-      students: lista.data,
-      total: lista.count ?? 0,
+      students: lista.rows,
+      total: lista.total ?? 0,
       page,
       pageSize,
-      resumen: resumen.data,
+      resumen,
     });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });

@@ -22,8 +22,8 @@ export function getClientIp(req: Request): string {
 }
 
 /**
- * Ciudad, región y país desde donde llega la petición. Vercel los calcula a partir de la IP
- * (encabezados x-vercel-ip-*); en local no existen y quedan en null. Con VPN se ve el país de la VPN.
+ * Ciudad, región y país cuando el proxy los manda en encabezados.
+ * En el servidor de la universidad no hay ese dato y quedan en null.
  */
 export function getUbicacion(req: Request): { ciudad: string | null; region: string | null; pais: string | null } {
   const leer = (h: string) => {
@@ -81,13 +81,14 @@ export function normalizeDocumento(value: unknown): string {
   return String(value ?? '').replace(/[.,\s-]/g, '').trim();
 }
 
-/** Quita caracteres que romperían un filtro `or()` de PostgREST. */
+/** Quita comodines de LIKE y caracteres que no aportan a la búsqueda. */
 export function sanitizeSearch(value: string): string {
-  return value.replace(/[,()*%\\]/g, ' ').trim().slice(0, 80);
+  return value.replace(/[,()*%_\\]/g, ' ').trim().slice(0, 80);
 }
 
 export function appUrl(): string {
-  return (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const url = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  return url.replace(/\/$/, '');
 }
 
 export function errorMessage(error: unknown): string {

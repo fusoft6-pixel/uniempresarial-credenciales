@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
 import { requireStaff } from '@/lib/auth';
 import { limpiarFila, studentSchema } from '@/lib/excel';
+import { duenoDeCorreo, estudianteGuardado, fichaPorDocumento, upsertEstudiantes } from '@/lib/repo';
 import { errorMessage, normalizeDocumento } from '@/lib/utils';
 
 /** Busca un estudiante por documento para editarlo. */
@@ -12,17 +12,13 @@ export async function GET(req: Request) {
   const documento = normalizeDocumento(new URL(req.url).searchParams.get('documento'));
   if (!documento) return NextResponse.json({ error: 'Documento requerido' }, { status: 400 });
 
-  const { data, error } = await supabaseAdmin()
-    .from('students_credentials')
-    .select(
-      'fecha_registro, documento_identidad, nombre_completo, programa_academico, modalidad, correo_personal, correo_institucional, usuario_glpi, password_inicial, firma_recibido, estado_correo, ha_ingresado',
-    )
-    .eq('documento_identidad', documento)
-    .maybeSingle();
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (!data) return NextResponse.json({ error: 'No existe un estudiante con ese documento' }, { status: 404 });
-  return NextResponse.json({ student: data });
+  try {
+    const student = await fichaPorDocumento(documento);
+    if (!student) return NextResponse.json({ error: 'No existe un estudiante con ese documento' }, { status: 404 });
+    return NextResponse.json({ student });
+  } catch (error) {
+    return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
+  }
 }
 
 /** Crea o actualiza un estudiante individual. */
@@ -40,28 +36,17 @@ export async function POST(req: Request) {
       );
     }
     const datos = parsed.data;
-    const db = supabaseAdmin();
-
-    const { data: dueno } = await db
-      .from('students_credentials')
-      .select('documento_identidad')
-      .eq('correo_institucional', datos.correo_institucional)
-      .maybeSingle();
-    if (dueno && dueno.documento_identidad !== datos.documento_identidad) {
+    const dueno = await duenoDeCorreo(datos.correo_institucional);
+    if (dueno && dueno !== datos.documento_identidad) {
       return NextResponse.json(
-        { error: `El correo institucional ya está asignado al documento ${dueno.documento_identidad}` },
+        { error: `El correo institucional ya está asignado al documento ${dueno}` },
         { status: 409 },
       );
     }
 
-    const { data, error } = await db
-      .from('students_credentials')
-      .upsert(datos, { onConflict: 'documento_identidad' })
-      .select('documento_identidad, nombre_completo, usuario_glpi')
-      .single();
-    if (error) throw error;
-
-    return NextResponse.json({ student: data });
+    await upsertEstudiantes([{ ...datos, lote_id: null }]);
+    const student = await estudianteGuardado(datos.documento_identidad);
+    return NextResponse.json({ student });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }

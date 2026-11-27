@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { supabaseAdmin } from '@/lib/supabase';
-import { COLUMNAS_DESTINATARIO, enviarCorreoEstudiante } from '@/lib/notificaciones';
+import { enviarCorreoEstudiante } from '@/lib/notificaciones';
+import { candidatosRecordatorio } from '@/lib/repo';
 import { errorMessage } from '@/lib/utils';
 
 export const maxDuration = 60;
@@ -21,26 +21,14 @@ function autorizado(req: Request): boolean {
 /**
  * Recordatorios automáticos: estudiantes con `ha_ingresado = false` cuyo último
  * correo (bienvenida o recordatorio) tiene más de 48 h, hasta un máximo de
- * recordatorios. Vercel Cron lo llama con `Authorization: Bearer CRON_SECRET`
- * (ver vercel.json); cualquier otro programador puede hacer lo mismo.
+ * recordatorios. El contenedor `cron` del compose lo llama cada día a las 8:00
+ * (hora Colombia) con `Authorization: Bearer CRON_SECRET`.
  */
 export async function GET(req: Request) {
   if (!autorizado(req)) return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
 
   try {
-    const limite = new Date(Date.now() - HORAS * 3600_000).toISOString();
-    const { data: candidatos, error } = await supabaseAdmin()
-      .from('students_credentials')
-      .select(COLUMNAS_DESTINATARIO)
-      .eq('ha_ingresado', false)
-      .in('estado_correo', ['enviado', 'recordatorio_enviado'])
-      .lt('cantidad_recordatorios', MAX_RECORDATORIOS)
-      .or(
-        `fecha_ultimo_recordatorio.lt.${limite},and(fecha_ultimo_recordatorio.is.null,fecha_envio_correo.lt.${limite})`,
-      )
-      .order('fecha_envio_correo', { ascending: true })
-      .limit(LIMITE_POR_EJECUCION);
-    if (error) throw error;
+    const candidatos = await candidatosRecordatorio(HORAS, MAX_RECORDATORIOS, LIMITE_POR_EJECUCION);
 
     let enviados = 0;
     const errores: { id: string; error?: string }[] = [];
