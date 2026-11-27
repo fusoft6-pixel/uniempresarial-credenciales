@@ -33,9 +33,9 @@ export function FormLogin() {
         router.refresh();
       })
       .catch((e: Error) => {
-        setError(e.message || 'No se pudo entrar con Microsoft.');
+        const mensaje = e.message || 'No se pudo entrar con Microsoft.';
         setEntrando(false);
-        router.replace('/admin/login');
+        router.replace(`/admin/login?error=${encodeURIComponent(mensaje)}`);
       });
   }, [params, router]);
 
