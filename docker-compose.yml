@@ -33,10 +33,10 @@ services:
       - "127.0.0.1:3307:3306"
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD}"]
-      interval: 10s
-      timeout: 5s
+      interval: 15s
+      timeout: 10s
       retries: 20
-      start_period: 40s
+      start_period: 240s
     mem_limit: 512m
     cpus: 0.50
     logging:

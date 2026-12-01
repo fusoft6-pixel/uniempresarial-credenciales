@@ -110,7 +110,7 @@ export async function sendMailGraph(opts: {
         toRecipients: [{ emailAddress: { address: opts.to } }],
         ...(opts.replyTo ? { replyTo: [{ emailAddress: { address: opts.replyTo } }] } : {}),
       },
-      saveToSentItems: true,
+      saveToSentItems: false,
     }),
   });
 }

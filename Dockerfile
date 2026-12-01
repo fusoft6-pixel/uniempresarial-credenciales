@@ -20,7 +20,8 @@ COPY --from=build /app/.next ./.next
 COPY --from=build /app/public ./public
 COPY --from=build /app/next.config.ts ./next.config.ts
 COPY --from=build /app/tsconfig.json ./tsconfig.json
-RUN chown -R node:node /app
+RUN chown node:node /app /app/package.json /app/package-lock.json /app/next.config.ts /app/tsconfig.json \
+  && chown -R node:node /app/.next /app/public
 USER node
 EXPOSE 3000
 CMD ["npx", "next", "start", "-H", "0.0.0.0", "-p", "3000"]

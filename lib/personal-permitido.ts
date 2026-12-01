@@ -8,6 +8,7 @@ import type { RolStaff } from './types';
 const PERMITIDOS: { email: string; rol: RolStaff }[] = [
   { email: 'dcanass@uniempresarial.edu.co', rol: 'ti' },
   { email: 'lpenuela@uniempresarial.edu.co', rol: 'bienestar' },
+  { email: 'jchernandezo@uniempresarial.edu.co', rol: 'admin' },
 ];
 
 const DOMINIOS = new Set(['uniempresarial.edu.co', 'uniempresarial.onmicrosoft.com']);

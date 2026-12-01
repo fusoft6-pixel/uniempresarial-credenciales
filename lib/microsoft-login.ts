@@ -91,6 +91,7 @@ async function intercambiarCodigo(code: string, redirectUri: string): Promise<st
     grant_type: 'authorization_code',
     code,
     redirect_uri: redirectUri,
+    scope: 'openid profile email User.Read',
   });
   let res: Response;
   try {

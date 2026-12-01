@@ -5,5 +5,5 @@ import { getStaff } from '@/lib/auth';
 export default async function AdminIndex() {
   const staff = await getStaff();
   if (!staff) redirect('/admin/login');
-  redirect(staff.rol === 'ti' ? '/admin/ti' : '/admin/bienestar');
+  redirect(staff.rol === 'bienestar' ? '/admin/bienestar' : '/admin/ti');
 }
